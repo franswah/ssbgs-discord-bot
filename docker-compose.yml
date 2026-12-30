@@ -1,0 +1,13 @@
+# No ports: the bot only makes outbound connections to Discord.
+services:
+  bot:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
