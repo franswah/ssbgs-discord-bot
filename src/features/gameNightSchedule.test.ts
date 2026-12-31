@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  gameNightHeading,
   gameNightThreadName,
   localTime,
   meetupToPost,
@@ -50,10 +49,4 @@ test('reads the GAME_NIGHTS setting', () => {
 
 test('names the thread after the meetup date', () => {
   assert.equal(gameNightThreadName('2027-01-07'), 'Game night: Thursday, January 7');
-});
-
-test('says "tonight" on the day of the meetup', () => {
-  const heading = (now: string) => gameNightHeading('2027-01-07', new Date(now));
-  assert.equal(heading('2027-01-07T12:00:00-08:00'), 'Game night tonight!');
-  assert.equal(heading('2027-01-06T12:00:00-08:00'), 'Game night: Thursday, January 7');
 });

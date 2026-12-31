@@ -24,7 +24,6 @@ import {
 } from 'discord.js';
 import {
   DAYS,
-  gameNightHeading,
   gameNightThreadName,
   localTime,
   meetupToPost,
@@ -102,7 +101,7 @@ async function postGameNight(channel: TextChannel, meetupDate: string): Promise<
   const name = gameNightThreadName(meetupDate);
   const message = await channel.send({
     content:
-      `## 🎲 ${gameNightHeading(meetupDate, new Date())}\n` +
+      `## 🎲 ${name}\n` +
       'What do you want to play? Press the button to suggest a game, whether or not you own it. ' +
       "Then open the thread and press ✋ on every game you'd be up for.",
     components: [
