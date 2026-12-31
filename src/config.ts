@@ -1,3 +1,5 @@
+import { parseGameNights } from './features/gameNightSchedule.ts';
+
 function required(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) {
@@ -9,6 +11,6 @@ function required(name: string): string {
 export const config = {
   token: required('DISCORD_TOKEN'),
   introChannelId: required('INTRO_CHANNEL_ID'),
-  // Optional: game night posts are off without it.
-  gameNightChannelId: process.env.GAME_NIGHT_CHANNEL_ID?.trim(),
+  // Optional: without it, game nights are only posted by /gamenight.
+  gameNights: parseGameNights(process.env.GAME_NIGHTS ?? ''),
 };

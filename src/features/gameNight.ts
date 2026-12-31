@@ -4,21 +4,34 @@ import {
   ButtonStyle,
   ChannelType,
   Events,
+  InteractionContextType,
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
+  SlashCommandBuilder,
   StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
   ThreadAutoArchiveDuration,
   type AnyThreadChannel,
   type ButtonInteraction,
+  type ChatInputCommandInteraction,
   type Client,
   type Message,
   type ModalSubmitInteraction,
   type TextChannel,
 } from 'discord.js';
+import {
+  DAYS,
+  gameNightHeading,
+  gameNightThreadName,
+  localTime,
+  meetupToPost,
+  nextDate,
+  type Day,
+  type GameNight,
+} from './gameNightSchedule.ts';
 import {
   cleanInput,
   formatSuggestion,
@@ -31,60 +44,22 @@ import {
   type Suggestion,
 } from './gameSuggestions.ts';
 
-// The weekly schedule, in the group's local time (the server runs in UTC).
-const TIME_ZONE = 'America/Los_Angeles';
-const MEETUP_DAY = 4; // Thursday (0 = Sunday)
-const POST_DAYS_BEFORE = 0; // the same day
-const POST_HOUR = 12;
-// If the bot was down at post time it catches up, but not once it's too late.
-const LAST_POST_HOUR = 17; // on the day of the meetup
-
 const CHECK_INTERVAL_MS = 5 * 60_000;
 const SUGGEST_ID = 'game-night-suggest'; // followed by ":<meetup date>"
 const TOGGLE_ID = 'game-night-toggle'; // followed by ":playing" or ":bringing"
 
-/** The date ("2027-01-07") and hour (0-23) in the group's time zone. */
-export function localTime(now: Date): { date: string; hour: number } {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(now);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
-  return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')) };
-}
-
-/** The date of the meetup that should have a thread right now, if any. */
-export function meetupToPost(now: Date): string | undefined {
-  const { date, hour } = localTime(now);
-  const day = new Date(`${date}T00:00:00Z`); // UTC, so day math ignores DST
-  const daysUntil = (MEETUP_DAY - day.getUTCDay() + 7) % 7;
-  if (daysUntil > POST_DAYS_BEFORE) return undefined;
-  if (daysUntil === POST_DAYS_BEFORE && hour < POST_HOUR) return undefined;
-  if (daysUntil === 0 && hour >= LAST_POST_HOUR) return undefined;
-  day.setUTCDate(day.getUTCDate() + daysUntil);
-  return day.toISOString().slice(0, 10);
-}
-
-export function gameNightThreadName(meetupDate: string): string {
-  const formatted = new Date(`${meetupDate}T00:00:00Z`).toLocaleDateString('en-US', {
-    timeZone: 'UTC',
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
-  return `Game night: ${formatted}`;
-}
-
-/** The main post's heading. The thread keeps the date, which tells weeks apart. */
-export function gameNightHeading(meetupDate: string, now: Date): string {
-  return meetupDate === localTime(now).date
-    ? 'Game night tonight!'
-    : gameNightThreadName(meetupDate);
-}
+const command = new SlashCommandBuilder()
+  .setName('gamenight')
+  .setDescription('Post a game night in this channel for people to suggest games')
+  // Admins can open this up to others in Server Settings -> Integrations.
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageEvents)
+  .setContexts(InteractionContextType.Guild)
+  .addStringOption((option) =>
+    option
+      .setName('day')
+      .setDescription('Which day it is (today if left out)')
+      .addChoices(DAYS.map((day) => ({ name: day, value: day }))),
+  );
 
 /** Fetches the channel, failing with a clear message if it isn't set up right. */
 async function fetchGameNightChannel(
@@ -93,7 +68,7 @@ async function fetchGameNightChannel(
 ): Promise<TextChannel> {
   const channel = await client.channels.fetch(channelId);
   if (channel?.type !== ChannelType.GuildText) {
-    throw new Error(`GAME_NIGHT_CHANNEL_ID ${channelId} is not a server text channel`);
+    throw new Error(`Channel ${channelId} is not a server text channel`);
   }
   const missing = channel.permissionsFor(client.user)?.missing([
     PermissionFlagsBits.ViewChannel,
@@ -110,13 +85,17 @@ async function fetchGameNightChannel(
 }
 
 /** Looks in Discord itself, so restarts don't cause duplicates. */
-async function threadExists(channel: TextChannel, name: string): Promise<boolean> {
+async function findThread(
+  channel: TextChannel,
+  name: string,
+): Promise<AnyThreadChannel | undefined> {
   const isMatch = (thread: { name: string; ownerId: string | null }) =>
     thread.name === name && thread.ownerId === channel.client.user.id;
   const active = await channel.threads.fetchActive();
-  if (active.threads.some(isMatch)) return true;
+  const match = active.threads.find(isMatch);
+  if (match) return match;
   const archived = await channel.threads.fetchArchived({ limit: 100 });
-  return archived.threads.some(isMatch);
+  return archived.threads.find(isMatch);
 }
 
 async function postGameNight(channel: TextChannel, meetupDate: string): Promise<void> {
@@ -145,7 +124,27 @@ async function postGameNight(channel: TextChannel, meetupDate: string): Promise<
     await message.delete();
     throw error;
   }
-  console.log(`Posted "${name}"`);
+  console.log(`Posted "${name}" in #${channel.name}`);
+}
+
+async function runCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  const now = new Date();
+  const day = interaction.options.getString('day') as Day | null;
+  const meetupDate = day ? nextDate(day, now) : localTime(now).date;
+  try {
+    const channel = await fetchGameNightChannel(interaction.client, interaction.channelId);
+    const existing = await findThread(channel, gameNightThreadName(meetupDate));
+    if (existing) {
+      await interaction.editReply(`There's already one for that day: ${existing.url}`);
+      return;
+    }
+    await postGameNight(channel, meetupDate);
+    await interaction.editReply('Posted!');
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unknown error';
+    await interaction.editReply(`I couldn't post here. ${reason}`);
+    throw error;
+  }
 }
 
 async function showSuggestionForm(interaction: ButtonInteraction): Promise<void> {
@@ -251,8 +250,8 @@ async function updateTopPicks(thread: AnyThreadChannel): Promise<void> {
   if (content !== post.content) await post.edit({ content });
 }
 
-// Changes read a message and then edit it, so they run one at a time. Otherwise
-// two people clicking together could overwrite each other.
+// Changes look at what's in Discord and then update it, so they run one at a
+// time. Otherwise two people clicking together could overwrite each other.
 let lastChange: Promise<unknown> = Promise.resolve();
 function inOrder<T>(change: () => Promise<T>): Promise<T> {
   const result = lastChange.then(change);
@@ -320,37 +319,40 @@ async function toggleRole(interaction: ButtonInteraction): Promise<void> {
   if (message.channel.isThread()) await updateTopPicks(message.channel);
 }
 
-export function registerGameNight(client: Client, channelId: string): void {
+/** Posts this game night whenever it's due. */
+async function startSchedule(client: Client<true>, { day, channelId }: GameNight): Promise<void> {
   let lastPosted: string | undefined;
-  let checking = false;
 
-  async function check(readyClient: Client<true>): Promise<void> {
-    const meetupDate = meetupToPost(new Date());
-    if (!meetupDate || meetupDate === lastPosted || checking) return;
-    checking = true;
-    try {
-      const channel = await fetchGameNightChannel(readyClient, channelId);
-      if (!(await threadExists(channel, gameNightThreadName(meetupDate)))) {
-        await postGameNight(channel, meetupDate);
-      }
-      lastPosted = meetupDate;
-    } finally {
-      checking = false;
+  async function check(): Promise<void> {
+    const meetupDate = meetupToPost(day, new Date());
+    if (!meetupDate || meetupDate === lastPosted) return;
+    const channel = await fetchGameNightChannel(client, channelId);
+    if (!(await findThread(channel, gameNightThreadName(meetupDate)))) {
+      await postGameNight(channel, meetupDate);
     }
+    lastPosted = meetupDate;
   }
+  const runCheck = () =>
+    inOrder(check).catch((error) => console.error(`Failed to post ${day} game night:`, error));
 
-  client.once(Events.ClientReady, async (readyClient) => {
-    const runCheck = () =>
-      check(readyClient).catch((error) => console.error('Failed to post game night:', error));
-    try {
-      // Log setup mistakes at startup instead of when the first post is due.
-      const channel = await fetchGameNightChannel(readyClient, channelId);
-      console.log(`Posting game nights in #${channel.name}`);
-    } catch (error) {
-      console.error('Game night setup problem:', error);
-    }
-    setInterval(runCheck, CHECK_INTERVAL_MS);
-    await runCheck();
+  try {
+    // Log setup mistakes at startup instead of when the first post is due.
+    const channel = await fetchGameNightChannel(client, channelId);
+    console.log(`Posting ${day} game nights in #${channel.name}`);
+  } catch (error) {
+    console.error(`${day} game night setup problem:`, error);
+  }
+  setInterval(runCheck, CHECK_INTERVAL_MS);
+  await runCheck();
+}
+
+export function registerGameNight(client: Client, gameNights: GameNight[]): void {
+  client.once(Events.ClientReady, (readyClient) => {
+    readyClient.application.commands.create(command).catch((error) => {
+      console.error('Failed to register /gamenight:', error);
+    });
+    if (gameNights.length === 0) console.log('GAME_NIGHTS is not set, so none are scheduled');
+    for (const gameNight of gameNights) void startSchedule(readyClient, gameNight);
   });
 
   client.on(Events.InteractionCreate, (interaction) => {
@@ -364,7 +366,11 @@ export function registerGameNight(client: Client, channelId: string): void {
       handled = interaction
         .deferReply({ flags: MessageFlags.Ephemeral })
         .then(() => inOrder(() => addSuggestion(interaction)));
+    } else if (interaction.isChatInputCommand() && interaction.commandName === command.name) {
+      handled = interaction
+        .deferReply({ flags: MessageFlags.Ephemeral })
+        .then(() => inOrder(() => runCommand(interaction)));
     }
-    handled?.catch((error) => console.error('Failed to handle game suggestion:', error));
+    handled?.catch((error) => console.error('Failed to handle game night interaction:', error));
   });
 }

@@ -7,8 +7,8 @@ Discord bot for the board game community server.
 `Name: Connor (he/him)` (pronouns are dropped), or their Discord display name if
 there isn't one. Replies and bot messages are ignored.
 
-**Game night:** every Thursday at 12pm Pacific, the bot posts in the game night
-channel and starts a thread for that evening's meetup.
+**Game nights:** at 12pm Pacific on each game night in `GAME_NIGHTS`, the bot posts
+in that night's channel and starts a thread for the evening's meetup.
 
 - **Suggest a game** on the post opens a short form. Each game gets a message in
   the thread; suggesting one that's already there adds you to it instead.
@@ -18,9 +18,15 @@ channel and starts a thread for that evening's meetup.
   the last name comes off, the game is removed.
 - The post shows the five most wanted games and which ones still need a copy.
 
-If the bot was down at noon it posts when it's back, up to 5pm. The schedule is
-set at the top of `src/features/gameNight.ts`. There's no database: the names are
-read from the bot's own messages, so restarts lose nothing.
+`GAME_NIGHTS` is a list of days and channel IDs, like `Thursday:123,Sunday:456`. If
+the bot was down at noon it posts when it's back, up to 5pm. The time zone and
+hours are set at the top of `src/features/gameNightSchedule.ts`. There's no
+database: the names are read from the bot's own messages, so restarts lose nothing.
+
+`/gamenight` posts one right away in the current channel, for today or for the next
+`day` you pick. Each channel gets one per date, so the schedule won't post a second.
+Only people with the Manage Events permission can use it, unless you change that in
+Server Settings → Integrations.
 
 ## Discord setup
 
@@ -28,12 +34,12 @@ read from the bot's own messages, so restarts lose nothing.
    reset and copy the token, and turn on **Message Content Intent** (the bot
    can't log in without it).
 2. Invite it, replacing `APP_ID` with the Application ID:
-   `https://discord.com/oauth2/authorize?client_id=1587723953215111240&scope=bot&permissions=309237730304`
+   `https://discord.com/oauth2/authorize?client_id=1587723953215111240&scope=bot+applications.commands&permissions=309237730304`
    (View Channels, Read Message History, Send Messages, Create Public Threads,
    Send Messages in Threads, Embed Links). If the bot is already in the server,
    opening the link again updates its permissions.
 3. In Discord, turn on Developer Mode (Settings → Advanced), then right-click the
-   intro channel → **Copy Channel ID**. Do the same for the game night channel.
+   intro channel → **Copy Channel ID**. Do the same for each game night channel.
 
 ## Run locally
 

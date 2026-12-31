@@ -18,11 +18,7 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.Error, (error) => console.error('Discord client error:', error));
 
 registerIntroThreads(client, config.introChannelId);
-if (config.gameNightChannelId) {
-  registerGameNight(client, config.gameNightChannelId);
-} else {
-  console.log('GAME_NIGHT_CHANNEL_ID is not set, so game night posts are off');
-}
+registerGameNight(client, config.gameNights);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {
