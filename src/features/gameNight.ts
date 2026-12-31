@@ -319,11 +319,15 @@ async function toggleRole(interaction: ButtonInteraction): Promise<void> {
 }
 
 /** Posts this game night whenever it's due. */
-async function startSchedule(client: Client<true>, { day, channelId }: GameNight): Promise<void> {
+async function startSchedule(
+  client: Client<true>,
+  { day, channelId }: GameNight,
+  postHour: number,
+): Promise<void> {
   let lastPosted: string | undefined;
 
   async function check(): Promise<void> {
-    const meetupDate = meetupToPost(day, new Date());
+    const meetupDate = meetupToPost(day, postHour, new Date());
     if (!meetupDate || meetupDate === lastPosted) return;
     const channel = await fetchGameNightChannel(client, channelId);
     if (!(await findThread(channel, gameNightThreadName(meetupDate)))) {
@@ -345,13 +349,17 @@ async function startSchedule(client: Client<true>, { day, channelId }: GameNight
   await runCheck();
 }
 
-export function registerGameNight(client: Client, gameNights: GameNight[]): void {
+export function registerGameNight(
+  client: Client,
+  gameNights: GameNight[],
+  postHour: number,
+): void {
   client.once(Events.ClientReady, (readyClient) => {
     readyClient.application.commands.create(command).catch((error) => {
       console.error('Failed to register /gamenight:', error);
     });
     if (gameNights.length === 0) console.log('GAME_NIGHTS is not set, so none are scheduled');
-    for (const gameNight of gameNights) void startSchedule(readyClient, gameNight);
+    for (const gameNight of gameNights) void startSchedule(readyClient, gameNight, postHour);
   });
 
   client.on(Events.InteractionCreate, (interaction) => {

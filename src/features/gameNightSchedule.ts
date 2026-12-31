@@ -1,8 +1,8 @@
 // All times are the group's local time (the server runs in UTC).
 const TIME_ZONE = 'America/Los_Angeles';
-const POST_HOUR = 12; // on the day of the meetup
+const DEFAULT_POST_HOUR = 11;
 // If the bot was down at post time it catches up, but not once it's too late.
-const LAST_POST_HOUR = 17;
+const CATCH_UP_UNTIL_HOUR = 17; // on the day of the meetup
 
 export const DAYS = [
   'Sunday',
@@ -37,6 +37,20 @@ export function parseGameNights(setting: string): GameNight[] {
   });
 }
 
+/**
+ * Reads the GAME_NIGHT_POST_HOUR setting. 0 to 23 is an hour on the day of the
+ * meetup, and -1 to -24 counts back from its midnight (-6 is 6pm the day before).
+ */
+export function parsePostHour(setting: string): number {
+  const text = setting.trim();
+  if (!text) return DEFAULT_POST_HOUR;
+  const hour = Number(text);
+  if (!/^-?\d+$/.test(text) || hour < -24 || hour > 23) {
+    throw new Error(`GAME_NIGHT_POST_HOUR is "${text}", but expected a whole number from -24 to 23`);
+  }
+  return hour;
+}
+
 /** The date ("2027-01-07") and hour (0-23) in the group's time zone. */
 export function localTime(now: Date): { date: string; hour: number } {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -60,10 +74,14 @@ export function nextDate(day: Day, now: Date): string {
 }
 
 /** The date of the meetup that should have a thread right now, if any. */
-export function meetupToPost(day: Day, now: Date): string | undefined {
+export function meetupToPost(day: Day, postHour: number, now: Date): string | undefined {
   const { date, hour } = localTime(now);
-  const isPostTime = hour >= POST_HOUR && hour < LAST_POST_HOUR;
-  return isPostTime && nextDate(day, now) === date ? date : undefined;
+  const meetupDate = nextDate(day, now);
+  const daysUntil = (Date.parse(meetupDate) - Date.parse(date)) / 86_400_000;
+  const hourOfMeetup = hour - 24 * daysUntil; // negative before the day, like postHour
+  // A post hour after the catch-up limit still gets its own hour to post in.
+  const endHour = Math.max(CATCH_UP_UNTIL_HOUR, postHour + 1);
+  return hourOfMeetup >= postHour && hourOfMeetup < endHour ? meetupDate : undefined;
 }
 
 export function gameNightThreadName(meetupDate: string): string {

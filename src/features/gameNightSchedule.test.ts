@@ -6,6 +6,7 @@ import {
   meetupToPost,
   nextDate,
   parseGameNights,
+  parsePostHour,
 } from './gameNightSchedule.ts';
 
 test('converts to local time, including at midnight', () => {
@@ -13,19 +14,53 @@ test('converts to local time, including at midnight', () => {
   assert.deepEqual(localTime(new Date('2027-01-07T07:59:00Z')), { date: '2027-01-06', hour: 23 });
 });
 
-test('posts on the day from 12pm to 5pm, Pacific', () => {
+test('posts on the day from the post hour to 5pm, Pacific', () => {
   const cases: [string, string | undefined][] = [
     ['2027-01-06T12:00:00-08:00', undefined], // Wednesday
-    ['2027-01-07T11:59:00-08:00', undefined], // Thursday
-    ['2027-01-07T12:00:00-08:00', '2027-01-07'],
+    ['2027-01-07T10:59:00-08:00', undefined], // Thursday
+    ['2027-01-07T11:00:00-08:00', '2027-01-07'],
     ['2027-01-07T16:59:00-08:00', '2027-01-07'],
     ['2027-01-07T17:00:00-08:00', undefined],
     ['2027-01-08T12:00:00-08:00', undefined], // Friday
-    ['2027-07-08T11:59:00-07:00', undefined], // Thursday, daylight time
-    ['2027-07-08T12:00:00-07:00', '2027-07-08'],
+    ['2027-07-08T10:59:00-07:00', undefined], // Thursday, daylight time
+    ['2027-07-08T11:00:00-07:00', '2027-07-08'],
   ];
   for (const [now, expected] of cases) {
-    assert.equal(meetupToPost('Thursday', new Date(now)), expected, now);
+    assert.equal(meetupToPost('Thursday', 11, new Date(now)), expected, now);
+  }
+});
+
+test('a negative post hour counts back from midnight of the meetup day', () => {
+  const cases: [string, string | undefined][] = [
+    ['2027-01-06T17:59:00-08:00', undefined], // Wednesday
+    ['2027-01-06T18:00:00-08:00', '2027-01-07'],
+    ['2027-01-07T00:00:00-08:00', '2027-01-07'], // still catching up
+    ['2027-01-07T16:59:00-08:00', '2027-01-07'],
+    ['2027-01-07T17:00:00-08:00', undefined],
+  ];
+  for (const [now, expected] of cases) {
+    assert.equal(meetupToPost('Thursday', -6, new Date(now)), expected, now);
+  }
+  const beforeClocksChange = new Date('2027-03-13T18:00:00-08:00'); // Saturday
+  assert.equal(meetupToPost('Sunday', -6, beforeClocksChange), '2027-03-14');
+  const startOfDayBefore = new Date('2027-01-06T00:00:00-08:00');
+  assert.equal(meetupToPost('Thursday', -24, startOfDayBefore), '2027-01-07');
+});
+
+test('a post hour after 5pm still posts', () => {
+  const post = (now: string) => meetupToPost('Thursday', 18, new Date(now));
+  assert.equal(post('2027-01-07T17:59:00-08:00'), undefined);
+  assert.equal(post('2027-01-07T18:00:00-08:00'), '2027-01-07');
+  assert.equal(post('2027-01-07T19:00:00-08:00'), undefined);
+});
+
+test('reads the GAME_NIGHT_POST_HOUR setting', () => {
+  assert.equal(parsePostHour(''), 11);
+  assert.equal(parsePostHour(' 0 '), 0);
+  assert.equal(parsePostHour('23'), 23);
+  assert.equal(parsePostHour('-24'), -24);
+  for (const bad of ['24', '-25', '11am', '11.5', '1e1']) {
+    assert.throws(() => parsePostHour(bad), /GAME_NIGHT_POST_HOUR/, bad);
   }
 });
 

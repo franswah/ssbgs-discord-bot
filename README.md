@@ -7,8 +7,8 @@ Discord bot for the board game community server.
 `Name: Connor (he/him)` (pronouns are dropped), or their Discord display name if
 there isn't one. Replies and bot messages are ignored.
 
-**Game nights:** at 12pm Pacific on each game night in `GAME_NIGHTS`, the bot posts
-in that night's channel and starts a thread for the evening's meetup.
+**Game nights:** for each game night in `GAME_NIGHTS`, at 11am Pacific that day by
+default, the bot posts in that night's channel and starts a thread for the evening's meetup.
 
 - **Suggest a game** on the post opens a short form. Each game gets a message in
   the thread; suggesting one that's already there adds you to it instead.
@@ -18,9 +18,14 @@ in that night's channel and starts a thread for the evening's meetup.
   the last name comes off, the game is removed.
 - The post shows the five most wanted games and which ones still need a copy.
 
-`GAME_NIGHTS` is a list of days and channel IDs, like `Thursday:123,Sunday:456`. If
-the bot was down at noon it posts when it's back, up to 5pm. The time zone and
-hours are set at the top of `src/features/gameNightSchedule.ts`. There's no
+`GAME_NIGHTS` is a list of days and channel IDs, like `Thursday:123,Sunday:456`.
+`GAME_NIGHT_POST_HOUR` sets when they all post, in Pacific time: 0 to 23 is an hour
+on the day itself, and a negative number is hours before that day's midnight, down
+to -24. So `11` is 11am that day and `-6` is 6pm the day before.
+
+If the bot was down at post time it posts when it's back, up to 5pm on the day (or
+within the hour, for post hours of 5pm or later). The time zone and that limit are
+set at the top of `src/features/gameNightSchedule.ts`. There's no
 database: the names are read from the bot's own messages, so restarts lose nothing.
 
 `/gamenight` posts one right away in the current channel, for today or for the next
