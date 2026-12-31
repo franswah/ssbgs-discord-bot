@@ -75,10 +75,3 @@ export function gameNightThreadName(meetupDate: string): string {
   });
   return `Game night: ${formatted}`;
 }
-
-/** The main post's heading. The thread keeps the date, which tells weeks apart. */
-export function gameNightHeading(meetupDate: string, now: Date): string {
-  return meetupDate === localTime(now).date
-    ? 'Game night tonight!'
-    : gameNightThreadName(meetupDate);
-}
