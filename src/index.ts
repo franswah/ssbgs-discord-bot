@@ -18,7 +18,7 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.Error, (error) => console.error('Discord client error:', error));
 
 registerIntroThreads(client, config.introChannelId);
-registerGameNight(client, config.gameNights, config.gameNightPostHour);
+registerGameNight(client, config.gameNights);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

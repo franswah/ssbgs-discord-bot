@@ -18,11 +18,11 @@ default, the bot posts in that night's channel and starts a thread for the eveni
   the last name comes off, the game is removed.
 - The post shows the five most wanted games and which ones still need a copy.
 
-`GAME_NIGHTS` is a list of days and channel IDs, like `Thursday:123,Sunday:456`.
-`GAME_NIGHT_POST_HOUR` sets when they all post, in Pacific time: 0 to 23 is an hour
-on the day itself, and a negative number is hours before that day's midnight. So
-`11` is 11am that day, `-6` is 6pm the day before, and `-30` is 6pm two days before.
-The earliest is `-144`, six days before.
+`GAME_NIGHTS` is a list of days and channel IDs, like `Thursday:123,Sunday:456:-6`.
+The optional number at the end is the hour to post that one, in Pacific time (11 if
+left out). 0 to 23 is an hour on the day itself, and a negative number is hours
+before that day's midnight. So `11` is 11am that day, `-6` is 6pm the day before, and
+`-30` is 6pm two days before. The earliest is `-144`, six days before.
 
 If the bot was down at post time it posts when it's back, up to 5pm on the day (or
 within the hour, for post hours of 5pm or later). The time zone and that limit are

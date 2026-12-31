@@ -1,4 +1,4 @@
-import { parseGameNights, parsePostHour } from './features/gameNightSchedule.ts';
+import { parseGameNights } from './features/gameNightSchedule.ts';
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -13,5 +13,4 @@ export const config = {
   introChannelId: required('INTRO_CHANNEL_ID'),
   // Optional: without it, game nights are only posted by /gamenight.
   gameNights: parseGameNights(process.env.GAME_NIGHTS ?? ''),
-  gameNightPostHour: parsePostHour(process.env.GAME_NIGHT_POST_HOUR ?? ''),
 };

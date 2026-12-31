@@ -6,7 +6,6 @@ import {
   meetupToPost,
   nextDate,
   parseGameNights,
-  parsePostHour,
 } from './gameNightSchedule.ts';
 
 test('converts to local time, including at midnight', () => {
@@ -62,16 +61,6 @@ test('a post hour after 5pm still posts', () => {
   assert.equal(post('2027-01-07T19:00:00-08:00'), undefined);
 });
 
-test('reads the GAME_NIGHT_POST_HOUR setting', () => {
-  assert.equal(parsePostHour(''), 11);
-  assert.equal(parsePostHour(' 0 '), 0);
-  assert.equal(parsePostHour('23'), 23);
-  assert.equal(parsePostHour('-144'), -144);
-  for (const bad of ['24', '-145', '11am', '11.5', '1e1']) {
-    assert.throws(() => parsePostHour(bad), /GAME_NIGHT_POST_HOUR/, bad);
-  }
-});
-
 test('finds the next date for a day, counting today', () => {
   const thursday = new Date('2026-12-31T20:00:00-08:00'); // already Friday in UTC
   assert.equal(nextDate('Thursday', thursday), '2026-12-31');
@@ -80,12 +69,27 @@ test('finds the next date for a day, counting today', () => {
 });
 
 test('reads the GAME_NIGHTS setting', () => {
-  assert.deepEqual(parseGameNights('Thursday:123, sunday : 456,'), [
-    { day: 'Thursday', channelId: '123' },
-    { day: 'Sunday', channelId: '456' },
+  assert.deepEqual(parseGameNights('Thursday:123, sunday : 456 : -6,Friday:789:0'), [
+    { day: 'Thursday', channelId: '123', postHour: 11 },
+    { day: 'Sunday', channelId: '456', postHour: -6 },
+    { day: 'Friday', channelId: '789', postHour: 0 },
   ]);
   assert.deepEqual(parseGameNights(''), []);
-  for (const bad of ['123', 'Thursday', 'Thursday:', 'Thurs:123', 'Thursday:abc', 'Thursday:1 Sunday:2']) {
+  assert.equal(parseGameNights('Thursday:123:-144')[0]?.postHour, -144);
+  assert.equal(parseGameNights('Thursday:123:23')[0]?.postHour, 23);
+  const allBad = [
+    '123',
+    'Thursday',
+    'Thursday:',
+    'Thurs:123',
+    'Thursday:abc',
+    'Thursday:1 Sunday:2',
+    'Thursday:123:',
+    'Thursday:123:11am',
+    'Thursday:123:24',
+    'Thursday:123:-145',
+  ];
+  for (const bad of allBad) {
     assert.throws(() => parseGameNights(bad), /GAME_NIGHTS/, bad);
   }
 });

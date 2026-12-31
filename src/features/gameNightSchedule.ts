@@ -20,40 +20,40 @@ export type Day = (typeof DAYS)[number];
 export interface GameNight {
   day: Day;
   channelId: string;
+  /**
+   * 0 to 23 is an hour on the day of the meetup, and a negative number counts back
+   * from its midnight (-6 is 6pm the day before, -30 is 6pm two days before).
+   */
+  postHour: number;
 }
 
 function findDay(text: string): Day | undefined {
   return DAYS.find((day) => day.toLowerCase() === text.toLowerCase());
 }
 
-/** Reads the GAME_NIGHTS setting, like "Thursday:123456, Sunday:654321". */
+/**
+ * Reads the GAME_NIGHTS setting, like "Thursday:123456, Sunday:654321:-6". The
+ * optional last number is the post hour.
+ */
 export function parseGameNights(setting: string): GameNight[] {
   const entries = setting.split(',').map((entry) => entry.trim());
   return entries.filter(Boolean).map((entry) => {
-    const [, dayText = '', channelId = ''] = /^(\w+)\s*:\s*(\d+)$/.exec(entry) ?? [];
+    const [, dayText = '', channelId = '', hourText] =
+      /^(\w+)\s*:\s*(\d+)(?:\s*:\s*(-?\d+))?$/.exec(entry) ?? [];
     const day = findDay(dayText);
     if (!day) {
-      throw new Error(`GAME_NIGHTS has "${entry}", but expected something like "Thursday:123456"`);
+      throw new Error(
+        `GAME_NIGHTS has "${entry}", but expected something like "Thursday:123456" or "Thursday:123456:-6"`,
+      );
     }
-    return { day, channelId };
+    const postHour = hourText === undefined ? DEFAULT_POST_HOUR : Number(hourText);
+    if (postHour < EARLIEST_POST_HOUR || postHour > 23) {
+      throw new Error(
+        `GAME_NIGHTS has "${entry}", but the hour must be from ${EARLIEST_POST_HOUR} to 23`,
+      );
+    }
+    return { day, channelId, postHour };
   });
-}
-
-/**
- * Reads the GAME_NIGHT_POST_HOUR setting. 0 to 23 is an hour on the day of the
- * meetup, and a negative number counts back from its midnight (-6 is 6pm the day
- * before, -30 is 6pm two days before).
- */
-export function parsePostHour(setting: string): number {
-  const text = setting.trim();
-  if (!text) return DEFAULT_POST_HOUR;
-  const hour = Number(text);
-  if (!/^-?\d+$/.test(text) || hour < EARLIEST_POST_HOUR || hour > 23) {
-    throw new Error(
-      `GAME_NIGHT_POST_HOUR is "${text}", but expected a whole number from ${EARLIEST_POST_HOUR} to 23`,
-    );
-  }
-  return hour;
 }
 
 /** The date ("2027-01-07") and hour (0-23) in the group's time zone. */

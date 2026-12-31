@@ -321,8 +321,7 @@ async function toggleRole(interaction: ButtonInteraction): Promise<void> {
 /** Posts this game night whenever it's due. */
 async function startSchedule(
   client: Client<true>,
-  { day, channelId }: GameNight,
-  postHour: number,
+  { day, channelId, postHour }: GameNight,
 ): Promise<void> {
   let lastPosted: string | undefined;
 
@@ -349,17 +348,13 @@ async function startSchedule(
   await runCheck();
 }
 
-export function registerGameNight(
-  client: Client,
-  gameNights: GameNight[],
-  postHour: number,
-): void {
+export function registerGameNight(client: Client, gameNights: GameNight[]): void {
   client.once(Events.ClientReady, (readyClient) => {
     readyClient.application.commands.create(command).catch((error) => {
       console.error('Failed to register /gamenight:', error);
     });
     if (gameNights.length === 0) console.log('GAME_NIGHTS is not set, so none are scheduled');
-    for (const gameNight of gameNights) void startSchedule(readyClient, gameNight, postHour);
+    for (const gameNight of gameNights) void startSchedule(readyClient, gameNight);
   });
 
   client.on(Events.InteractionCreate, (interaction) => {
