@@ -7,16 +7,33 @@ Discord bot for the board game community server.
 `Name: Connor (he/him)` (pronouns are dropped), or their Discord display name if
 there isn't one. Replies and bot messages are ignored.
 
+**Game night:** every Thursday at 12pm Pacific, the bot posts in the game night
+channel and starts a thread for that evening's meetup.
+
+- **Suggest a game** on the post opens a short form. Each game gets a message in
+  the thread; suggesting one that's already there adds you to it instead.
+  With a BoardGameGeek link, the title links to the game's page and Discord shows
+  a preview of it.
+- **I'd play** and **I can bring it** on each game add or remove your name. When
+  the last name comes off, the game is removed.
+- The post shows the five most wanted games and which ones still need a copy.
+
+If the bot was down at noon it posts when it's back, up to 5pm. The schedule is
+set at the top of `src/features/gameNight.ts`. There's no database: the names are
+read from the bot's own messages, so restarts lose nothing.
+
 ## Discord setup
 
 1. Create an app at <https://discord.com/developers/applications>. Under **Bot**,
    reset and copy the token, and turn on **Message Content Intent** (the bot
    can't log in without it).
 2. Invite it, replacing `APP_ID` with the Application ID:
-   `https://discord.com/oauth2/authorize?client_id=1587723953215111240&scope=bot&permissions=34359804928`
-   (View Channels, Read Message History, Create Public Threads).
+   `https://discord.com/oauth2/authorize?client_id=1587723953215111240&scope=bot&permissions=309237730304`
+   (View Channels, Read Message History, Send Messages, Create Public Threads,
+   Send Messages in Threads, Embed Links). If the bot is already in the server,
+   opening the link again updates its permissions.
 3. In Discord, turn on Developer Mode (Settings → Advanced), then right-click the
-   intro channel → **Copy Channel ID**.
+   intro channel → **Copy Channel ID**. Do the same for the game night channel.
 
 ## Run locally
 
@@ -24,7 +41,7 @@ Needs Node 24+.
 
 ```bash
 npm install
-cp .env.example .env   # fill in both values
+cp .env.example .env   # fill in the values
 npm run dev
 ```
 

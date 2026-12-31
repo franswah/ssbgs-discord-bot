@@ -1,5 +1,6 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { config } from './config.ts';
+import { registerGameNight } from './features/gameNight.ts';
 import { registerIntroThreads } from './features/introThreads.ts';
 
 const client = new Client({
@@ -17,6 +18,11 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.Error, (error) => console.error('Discord client error:', error));
 
 registerIntroThreads(client, config.introChannelId);
+if (config.gameNightChannelId) {
+  registerGameNight(client, config.gameNightChannelId);
+} else {
+  console.log('GAME_NIGHT_CHANNEL_ID is not set, so game night posts are off');
+}
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

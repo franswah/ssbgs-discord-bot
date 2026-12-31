@@ -9,4 +9,6 @@ function required(name: string): string {
 export const config = {
   token: required('DISCORD_TOKEN'),
   introChannelId: required('INTRO_CHANNEL_ID'),
+  // Optional: game night posts are off without it.
+  gameNightChannelId: process.env.GAME_NIGHT_CHANNEL_ID?.trim(),
 };
