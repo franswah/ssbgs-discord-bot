@@ -1,6 +1,8 @@
 // All times are the group's local time (the server runs in UTC).
 const TIME_ZONE = 'America/Los_Angeles';
 const DEFAULT_POST_HOUR = 11;
+// Six days before. Any earlier would run into the previous week's meetup.
+const EARLIEST_POST_HOUR = -6 * 24;
 // If the bot was down at post time it catches up, but not once it's too late.
 const CATCH_UP_UNTIL_HOUR = 17; // on the day of the meetup
 
@@ -39,14 +41,17 @@ export function parseGameNights(setting: string): GameNight[] {
 
 /**
  * Reads the GAME_NIGHT_POST_HOUR setting. 0 to 23 is an hour on the day of the
- * meetup, and -1 to -24 counts back from its midnight (-6 is 6pm the day before).
+ * meetup, and a negative number counts back from its midnight (-6 is 6pm the day
+ * before, -30 is 6pm two days before).
  */
 export function parsePostHour(setting: string): number {
   const text = setting.trim();
   if (!text) return DEFAULT_POST_HOUR;
   const hour = Number(text);
-  if (!/^-?\d+$/.test(text) || hour < -24 || hour > 23) {
-    throw new Error(`GAME_NIGHT_POST_HOUR is "${text}", but expected a whole number from -24 to 23`);
+  if (!/^-?\d+$/.test(text) || hour < EARLIEST_POST_HOUR || hour > 23) {
+    throw new Error(
+      `GAME_NIGHT_POST_HOUR is "${text}", but expected a whole number from ${EARLIEST_POST_HOUR} to 23`,
+    );
   }
   return hour;
 }

@@ -43,8 +43,16 @@ test('a negative post hour counts back from midnight of the meetup day', () => {
   }
   const beforeClocksChange = new Date('2027-03-13T18:00:00-08:00'); // Saturday
   assert.equal(meetupToPost('Sunday', -6, beforeClocksChange), '2027-03-14');
-  const startOfDayBefore = new Date('2027-01-06T00:00:00-08:00');
-  assert.equal(meetupToPost('Thursday', -24, startOfDayBefore), '2027-01-07');
+});
+
+test('can post more than a day before the meetup', () => {
+  const post = (postHour: number, now: string) => meetupToPost('Thursday', postHour, new Date(now));
+  assert.equal(post(-30, '2027-01-05T17:59:00-08:00'), undefined); // Tuesday
+  assert.equal(post(-30, '2027-01-05T18:00:00-08:00'), '2027-01-07');
+  // The earliest setting: this week's until Thursday 5pm, then next week's from Friday.
+  assert.equal(post(-144, '2027-01-07T16:59:00-08:00'), '2027-01-07');
+  assert.equal(post(-144, '2027-01-07T23:59:00-08:00'), undefined);
+  assert.equal(post(-144, '2027-01-08T00:00:00-08:00'), '2027-01-14');
 });
 
 test('a post hour after 5pm still posts', () => {
@@ -58,8 +66,8 @@ test('reads the GAME_NIGHT_POST_HOUR setting', () => {
   assert.equal(parsePostHour(''), 11);
   assert.equal(parsePostHour(' 0 '), 0);
   assert.equal(parsePostHour('23'), 23);
-  assert.equal(parsePostHour('-24'), -24);
-  for (const bad of ['24', '-25', '11am', '11.5', '1e1']) {
+  assert.equal(parsePostHour('-144'), -144);
+  for (const bad of ['24', '-145', '11am', '11.5', '1e1']) {
     assert.throws(() => parsePostHour(bad), /GAME_NIGHT_POST_HOUR/, bad);
   }
 });
