@@ -319,11 +319,14 @@ async function toggleRole(interaction: ButtonInteraction): Promise<void> {
 }
 
 /** Posts this game night whenever it's due. */
-async function startSchedule(client: Client<true>, { day, channelId }: GameNight): Promise<void> {
+async function startSchedule(
+  client: Client<true>,
+  { day, channelId, postHour }: GameNight,
+): Promise<void> {
   let lastPosted: string | undefined;
 
   async function check(): Promise<void> {
-    const meetupDate = meetupToPost(day, new Date());
+    const meetupDate = meetupToPost(day, postHour, new Date());
     if (!meetupDate || meetupDate === lastPosted) return;
     const channel = await fetchGameNightChannel(client, channelId);
     if (!(await findThread(channel, gameNightThreadName(meetupDate)))) {
