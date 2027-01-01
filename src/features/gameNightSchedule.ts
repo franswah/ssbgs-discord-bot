@@ -1,8 +1,10 @@
 // All times are the group's local time (the server runs in UTC).
 const TIME_ZONE = 'America/Los_Angeles';
-const POST_HOUR = 12; // on the day of the meetup
+const DEFAULT_POST_HOUR = 11;
+// Six days before. Any earlier would run into the previous week's meetup.
+const EARLIEST_POST_HOUR = -6 * 24;
 // If the bot was down at post time it catches up, but not once it's too late.
-const LAST_POST_HOUR = 17;
+const CATCH_UP_UNTIL_HOUR = 17; // on the day of the meetup
 
 export const DAYS = [
   'Sunday',
@@ -18,22 +20,39 @@ export type Day = (typeof DAYS)[number];
 export interface GameNight {
   day: Day;
   channelId: string;
+  /**
+   * 0 to 23 is an hour on the day of the meetup, and a negative number counts back
+   * from its midnight (-6 is 6pm the day before, -30 is 6pm two days before).
+   */
+  postHour: number;
 }
 
 function findDay(text: string): Day | undefined {
   return DAYS.find((day) => day.toLowerCase() === text.toLowerCase());
 }
 
-/** Reads the GAME_NIGHTS setting, like "Thursday:123456, Sunday:654321". */
+/**
+ * Reads the GAME_NIGHTS setting, like "Thursday:123456, Sunday:654321:-6". The
+ * optional last number is the post hour.
+ */
 export function parseGameNights(setting: string): GameNight[] {
   const entries = setting.split(',').map((entry) => entry.trim());
   return entries.filter(Boolean).map((entry) => {
-    const [, dayText = '', channelId = ''] = /^(\w+)\s*:\s*(\d+)$/.exec(entry) ?? [];
+    const [, dayText = '', channelId = '', hourText] =
+      /^(\w+)\s*:\s*(\d+)(?:\s*:\s*(-?\d+))?$/.exec(entry) ?? [];
     const day = findDay(dayText);
     if (!day) {
-      throw new Error(`GAME_NIGHTS has "${entry}", but expected something like "Thursday:123456"`);
+      throw new Error(
+        `GAME_NIGHTS has "${entry}", but expected something like "Thursday:123456" or "Thursday:123456:-6"`,
+      );
     }
-    return { day, channelId };
+    const postHour = hourText === undefined ? DEFAULT_POST_HOUR : Number(hourText);
+    if (postHour < EARLIEST_POST_HOUR || postHour > 23) {
+      throw new Error(
+        `GAME_NIGHTS has "${entry}", but the hour must be from ${EARLIEST_POST_HOUR} to 23`,
+      );
+    }
+    return { day, channelId, postHour };
   });
 }
 
@@ -60,10 +79,14 @@ export function nextDate(day: Day, now: Date): string {
 }
 
 /** The date of the meetup that should have a thread right now, if any. */
-export function meetupToPost(day: Day, now: Date): string | undefined {
+export function meetupToPost(day: Day, postHour: number, now: Date): string | undefined {
   const { date, hour } = localTime(now);
-  const isPostTime = hour >= POST_HOUR && hour < LAST_POST_HOUR;
-  return isPostTime && nextDate(day, now) === date ? date : undefined;
+  const meetupDate = nextDate(day, now);
+  const daysUntil = (Date.parse(meetupDate) - Date.parse(date)) / 86_400_000;
+  const hourOfMeetup = hour - 24 * daysUntil; // negative before the day, like postHour
+  // A post hour after the catch-up limit still gets its own hour to post in.
+  const endHour = Math.max(CATCH_UP_UNTIL_HOUR, postHour + 1);
+  return hourOfMeetup >= postHour && hourOfMeetup < endHour ? meetupDate : undefined;
 }
 
 export function gameNightThreadName(meetupDate: string): string {
@@ -74,11 +97,4 @@ export function gameNightThreadName(meetupDate: string): string {
     day: 'numeric',
   });
   return `Game night: ${formatted}`;
-}
-
-/** The main post's heading. The thread keeps the date, which tells weeks apart. */
-export function gameNightHeading(meetupDate: string, now: Date): string {
-  return meetupDate === localTime(now).date
-    ? 'Game night tonight!'
-    : gameNightThreadName(meetupDate);
 }

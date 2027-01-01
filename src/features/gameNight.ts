@@ -24,7 +24,6 @@ import {
 } from 'discord.js';
 import {
   DAYS,
-  gameNightHeading,
   gameNightThreadName,
   localTime,
   meetupToPost,
@@ -102,7 +101,7 @@ async function postGameNight(channel: TextChannel, meetupDate: string): Promise<
   const name = gameNightThreadName(meetupDate);
   const message = await channel.send({
     content:
-      `## 🎲 ${gameNightHeading(meetupDate, new Date())}\n` +
+      `## 🎲 ${name}\n` +
       'What do you want to play? Press the button to suggest a game, whether or not you own it. ' +
       "Then open the thread and press ✋ on every game you'd be up for.",
     components: [
@@ -324,11 +323,14 @@ async function toggleRole(interaction: ButtonInteraction): Promise<void> {
 }
 
 /** Posts this game night whenever it's due. */
-async function startSchedule(client: Client<true>, { day, channelId }: GameNight): Promise<void> {
+async function startSchedule(
+  client: Client<true>,
+  { day, channelId, postHour }: GameNight,
+): Promise<void> {
   let lastPosted: string | undefined;
 
   async function check(): Promise<void> {
-    const meetupDate = meetupToPost(day, new Date());
+    const meetupDate = meetupToPost(day, postHour, new Date());
     if (!meetupDate || meetupDate === lastPosted) return;
     const channel = await fetchGameNightChannel(client, channelId);
     if (!(await findThread(channel, gameNightThreadName(meetupDate)))) {
