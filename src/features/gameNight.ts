@@ -1,8 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  EmbedBuilder,
   Events,
   InteractionContextType,
   LabelBuilder,
@@ -20,8 +23,10 @@ import {
   type Client,
   type Message,
   type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
   type TextChannel,
 } from 'discord.js';
+import type { Bgg, BggGame } from '../bgg.ts';
 import {
   DAYS,
   gameNightThreadName,
@@ -34,11 +39,12 @@ import {
 import {
   cleanInput,
   formatSuggestion,
+  isSameGame,
   join,
-  parseBggLink,
   parseSuggestion,
   toggle,
   withTopPicks,
+  type GameInfo,
   type Role,
   type Suggestion,
 } from './gameSuggestions.ts';
@@ -46,6 +52,12 @@ import {
 const CHECK_INTERVAL_MS = 5 * 60_000;
 const SUGGEST_ID = 'game-night-suggest'; // followed by ":<meetup date>"
 const TOGGLE_ID = 'game-night-toggle'; // followed by ":playing" or ":bringing"
+const PICK_ID = 'game-night-pick'; // followed by ":<thread ID>:<message ID>"
+const TYPED = 'typed:'; // a choice that's the name as typed, rather than a BoardGameGeek ID
+const MAX_NAME_LENGTH = 80;
+const BGG_INFO =
+  'player count, play time, complexity and a link, which shows its picture';
+const BGG_LOGO = fileURLToPath(new URL('../assets/powered_by_bgg.jpg', import.meta.url));
 
 const command = new SlashCommandBuilder()
   .setName('gamenight')
@@ -97,13 +109,37 @@ async function findThread(
   return archived.threads.find(isMatch);
 }
 
-async function postGameNight(channel: TextChannel, meetupDate: string): Promise<void> {
+/** BoardGameGeek's terms ask for their logo, linked to their site, where their data is used. */
+function bggCredit(channel: TextChannel) {
+  const embed = new EmbedBuilder().setDescription(
+    "Just type a game's name, and I'll look it up on [BoardGameGeek](https://boardgamegeek.com) " +
+      `and add ${BGG_INFO}.`,
+  );
+  const canAttach = channel
+    .permissionsFor(channel.client.user)
+    ?.has(PermissionFlagsBits.AttachFiles);
+  if (!canAttach) {
+    console.warn(`No Attach Files permission in #${channel.name}, so leaving out the BGG logo`);
+    return { embeds: [embed] };
+  }
+  return {
+    embeds: [embed.setImage('attachment://powered_by_bgg.jpg')],
+    files: [new AttachmentBuilder(BGG_LOGO, { name: 'powered_by_bgg.jpg' })],
+  };
+}
+
+async function postGameNight(
+  channel: TextChannel,
+  meetupDate: string,
+  usesBgg: boolean,
+): Promise<void> {
   const name = gameNightThreadName(meetupDate);
   const message = await channel.send({
     content:
       `## 🎲 ${name}\n` +
       'What do you want to play? Press the button to suggest a game, whether or not you own it. ' +
       "Then open the thread and press ✋ on every game you'd be up for.",
+    ...(usesBgg ? bggCredit(channel) : {}),
     components: [
       new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder()
@@ -126,7 +162,10 @@ async function postGameNight(channel: TextChannel, meetupDate: string): Promise<
   console.log(`Posted "${name}" in #${channel.name}`);
 }
 
-async function runCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+async function runCommand(
+  interaction: ChatInputCommandInteraction,
+  usesBgg: boolean,
+): Promise<void> {
   const now = new Date();
   const day = interaction.options.getString('day') as Day | null;
   const meetupDate = day ? nextDate(day, now) : localTime(now).date;
@@ -137,7 +176,7 @@ async function runCommand(interaction: ChatInputCommandInteraction): Promise<voi
       await interaction.editReply(`There's already one for that day: ${existing.url}`);
       return;
     }
-    await postGameNight(channel, meetupDate);
+    await postGameNight(channel, meetupDate, usesBgg);
     await interaction.editReply('Posted!');
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'unknown error';
@@ -146,7 +185,10 @@ async function runCommand(interaction: ChatInputCommandInteraction): Promise<voi
   }
 }
 
-async function showSuggestionForm(interaction: ButtonInteraction): Promise<void> {
+async function showSuggestionForm(
+  interaction: ButtonInteraction,
+  usesBgg: boolean,
+): Promise<void> {
   const meetupDate = interaction.customId.split(':')[1] ?? '';
   if (meetupDate < localTime(new Date()).date) {
     await interaction.reply({
@@ -155,51 +197,47 @@ async function showSuggestionForm(interaction: ButtonInteraction): Promise<void>
     });
     return;
   }
-  await interaction.showModal(
-    new ModalBuilder()
-      .setCustomId(interaction.customId)
-      .setTitle('Suggest a game')
-      .addLabelComponents(
-        new LabelBuilder()
-          .setLabel('Game')
-          .setTextInputComponent(
-            new TextInputBuilder()
-              .setCustomId('game')
-              .setStyle(TextInputStyle.Short)
-              .setMaxLength(80),
-          ),
-        new LabelBuilder()
-          .setLabel('Can you bring it?')
-          .setStringSelectMenuComponent(
-            new StringSelectMenuBuilder()
-              .setCustomId('bringing')
-              .addOptions(
-                { label: "Yes, I'll bring it", value: 'yes' },
-                { label: 'No, I just want to play it', value: 'no' },
-              ),
-          ),
-        new LabelBuilder()
-          .setLabel('BoardGameGeek link')
-          .setDescription("Paste the game's page to show its picture")
-          .setTextInputComponent(
-            new TextInputBuilder()
-              .setCustomId('link')
-              .setStyle(TextInputStyle.Short)
-              .setPlaceholder('https://boardgamegeek.com/boardgame/...')
-              .setMaxLength(200)
-              .setRequired(false),
-          ),
-        new LabelBuilder()
-          .setLabel('Anything else?')
-          .setDescription('Player count, length, happy to teach...')
-          .setTextInputComponent(
-            new TextInputBuilder()
-              .setCustomId('note')
-              .setStyle(TextInputStyle.Short)
-              .setMaxLength(200)
-              .setRequired(false),
-          ),
+  const form = new ModalBuilder().setCustomId(interaction.customId).setTitle('Suggest a game');
+  if (usesBgg) {
+    // Forms can't show images, so the logo is on the post instead.
+    form.addTextDisplayComponents((text) =>
+      text.setContent(
+        `I'll look the game up on BoardGameGeek and add ${BGG_INFO}. ` +
+          'If I find the wrong one, you can change it after.\n-# Powered by BGG',
       ),
+    );
+  }
+  await interaction.showModal(
+    form.addLabelComponents(
+      new LabelBuilder()
+        .setLabel('Game')
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('game')
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(MAX_NAME_LENGTH),
+        ),
+      new LabelBuilder()
+        .setLabel('Can you bring it?')
+        .setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
+            .setCustomId('bringing')
+            .addOptions(
+              { label: "Yes, I'll bring it", value: 'yes' },
+              { label: 'No, I just want to play it', value: 'no' },
+            ),
+        ),
+      new LabelBuilder()
+        .setLabel('Anything else?')
+        .setDescription('Which expansions, why you love it...')
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('note')
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(200)
+            .setRequired(false),
+        ),
+    ),
   );
 }
 
@@ -267,45 +305,182 @@ function inOrder<T>(change: () => Promise<T>): Promise<T> {
   return result;
 }
 
-async function addSuggestion(interaction: ModalSubmitInteraction): Promise<void> {
-  const game = cleanInput(interaction.fields.getTextInputValue('game'));
+function shorten(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function toGameInfo({ name, link, details }: BggGame): GameInfo {
+  return { game: cleanInput(shorten(name, MAX_NAME_LENGTH)), link, details };
+}
+
+/** BoardGameGeek being down shouldn't stop anyone suggesting a game. */
+async function tryBgg<T>(lookup: Promise<T> | undefined): Promise<T | undefined> {
+  try {
+    return await lookup;
+  } catch (error) {
+    console.error('BoardGameGeek lookup failed:', error);
+    return undefined;
+  }
+}
+
+/** Posts the game, or adds the person to it if it's already on the list. */
+async function postOrJoin(
+  thread: AnyThreadChannel,
+  info: GameInfo,
+  note: string,
+  bringing: boolean,
+  userId: string,
+  ignoreMessageId?: string,
+): Promise<{ message: Message; joined: boolean }> {
+  const existing = (await fetchSuggestions(thread)).find(
+    (suggestion) => suggestion.message.id !== ignoreMessageId && isSameGame(suggestion, info),
+  );
+  if (existing) {
+    await existing.message.edit(suggestionMessage(join(existing, userId, bringing, info)));
+    return { message: existing.message, joined: true };
+  }
+  // Post it without names, then edit them in, so nobody gets pinged.
+  const suggestion: Suggestion = { ...info, note, bringing: [], playing: [] };
+  const message = await thread.send(suggestionMessage(suggestion));
+  await message.edit(suggestionMessage(join(suggestion, userId, bringing, info)));
+  return { message, joined: false };
+}
+
+/** A menu for swapping the game we picked for another one the search found. */
+function otherMatches(message: Message, typed: string, others: BggGame[]) {
+  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`${PICK_ID}:${message.channelId}:${message.id}`)
+      .setPlaceholder('Not the right game? Pick another')
+      .addOptions(
+        ...others.map(({ id, name, details, isExpansion }) => ({
+          label: shorten(name, 100),
+          value: id,
+          description:
+            shorten([isExpansion && 'Expansion', details].filter(Boolean).join(' · '), 100) ||
+            undefined,
+        })),
+        {
+          label: 'None of these',
+          value: `${TYPED}${typed}`,
+          description: shorten(`Just call it "${typed}"`, 100),
+        },
+      ),
+  );
+}
+
+async function addSuggestion(
+  interaction: ModalSubmitInteraction,
+  bgg: Bgg | undefined,
+): Promise<void> {
+  const typed = interaction.fields.getTextInputValue('game').replace(/\s+/g, ' ').trim();
   const note = cleanInput(interaction.fields.getTextInputValue('note'));
-  const linkInput = interaction.fields.getTextInputValue('link').trim();
-  const link = parseBggLink(linkInput) ?? '';
-  // Still add the game, so a bad link doesn't cost them the rest of the form.
-  const linkProblem =
-    linkInput && !link
-      ? "\nI left out the link because it isn't a BoardGameGeek game page. To add one, suggest the game again with the right link."
-      : '';
   const bringing = interaction.fields.getStringSelectValues('bringing')[0] === 'yes';
   const userId = interaction.user.id;
-  let thread;
-  try {
-    // A thread started from a message has the same ID as that message.
-    thread = await interaction.client.channels.fetch(interaction.message?.id ?? '');
-    if (!thread?.isThread()) throw new Error('Game night thread not found');
 
-    const existing = (await fetchSuggestions(thread)).find(
-      (suggestion) => suggestion.game.toLowerCase() === game.toLowerCase(),
-    );
-    if (existing) {
-      const { message } = existing;
-      await message.edit(suggestionMessage(join(existing, userId, bringing, link)));
-      await interaction.editReply(
-        `Already on the list, so I added you to it: ${message.url}${linkProblem}`,
-      );
-    } else {
-      // Post it without names, then edit them in, so nobody gets pinged.
-      const suggestion: Suggestion = { game, note, link, bringing: [], playing: [] };
-      const message = await thread.send(suggestionMessage(suggestion));
-      await message.edit(suggestionMessage(join(suggestion, userId, bringing, link)));
-      await interaction.editReply(`Added: ${message.url}${linkProblem}`);
-    }
-  } catch (error) {
-    await interaction.editReply('Sorry, something went wrong adding that game.');
-    throw error;
+  // Look it up before waiting in line, so a slow reply doesn't hold up anyone else.
+  const matches = await tryBgg(bgg?.search(typed));
+  const [best, ...others] = matches ?? [];
+  const info = best ? toGameInfo(best) : { game: cleanInput(typed), link: '', details: '' };
+
+  let problem = '';
+  if (bgg && !best) {
+    problem = matches
+      ? "\nI couldn't find it on BoardGameGeek, so it has no details. Check the spelling, or try its full name."
+      : "\nI couldn't reach BoardGameGeek, so it has no details. To add them, suggest it again later.";
   }
-  await updateTopPicks(thread);
+
+  await inOrder(async () => {
+    let thread;
+    try {
+      // A thread started from a message has the same ID as that message.
+      thread = await interaction.client.channels.fetch(interaction.message?.id ?? '');
+      if (!thread?.isThread()) throw new Error('Game night thread not found');
+      const { message, joined } = await postOrJoin(thread, info, note, bringing, userId);
+      await interaction.editReply({
+        content:
+          (joined
+            ? `**${info.game}** is already on the list, so I added you to it: `
+            : `Added **${info.game}**: `) +
+          message.url +
+          problem,
+        components: best ? [otherMatches(message, typed, others)] : [],
+      });
+    } catch (error) {
+      await interaction.editReply('Sorry, something went wrong adding that game.');
+      throw error;
+    }
+    await updateTopPicks(thread);
+  });
+}
+
+/** Moves someone from the game we picked for them to the one they meant. */
+async function pickOtherMatch(
+  interaction: StringSelectMenuInteraction,
+  bgg: Bgg | undefined,
+): Promise<void> {
+  const [, threadId = '', messageId = ''] = interaction.customId.split(':');
+  const choice = interaction.values[0] ?? '';
+  const userId = interaction.user.id;
+  let info: GameInfo;
+  if (choice.startsWith(TYPED)) {
+    info = { game: cleanInput(choice.slice(TYPED.length)), link: '', details: '' };
+  } else {
+    const game = await tryBgg(bgg?.get(choice));
+    if (!game) {
+      await interaction.followUp({
+        content: "I couldn't reach BoardGameGeek. Try again in a bit.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    info = toGameInfo(game);
+  }
+
+  await inOrder(async () => {
+    let thread;
+    try {
+      thread = await interaction.client.channels.fetch(threadId);
+      if (!thread?.isThread()) throw new Error('Game night thread not found');
+      const posted = (await fetchSuggestions(thread)).find(({ message }) => message.id === messageId);
+      if (!posted || ![...posted.playing, ...posted.bringing].includes(userId)) {
+        await interaction.editReply({
+          content: "You're no longer on that game, so there's nothing to change.",
+          components: [],
+        });
+        return;
+      }
+      const without = (ids: string[]) => ids.filter((id) => id !== userId);
+      const left = {
+        ...posted,
+        playing: without(posted.playing),
+        bringing: without(posted.bringing),
+      };
+      const isEmpty = left.playing.length === 0 && left.bringing.length === 0;
+      const { message } = await postOrJoin(
+        thread,
+        info,
+        isEmpty ? posted.note : '', // if others are on it, the note may not be theirs
+        posted.bringing.includes(userId),
+        userId,
+        messageId,
+      );
+      // Others who joined the first game stay on it.
+      if (isEmpty) await posted.message.delete();
+      else await posted.message.edit(suggestionMessage(left));
+      await interaction.editReply({
+        content: `Changed it to **${info.game}**: ${message.url}`,
+        components: [],
+      });
+    } catch (error) {
+      await interaction.editReply({
+        content: 'Sorry, something went wrong changing that game.',
+        components: [],
+      });
+      throw error;
+    }
+    await updateTopPicks(thread);
+  });
 }
 
 async function toggleRole(interaction: ButtonInteraction): Promise<void> {
@@ -326,6 +501,7 @@ async function toggleRole(interaction: ButtonInteraction): Promise<void> {
 async function startSchedule(
   client: Client<true>,
   { day, channelId, postHour }: GameNight,
+  usesBgg: boolean,
 ): Promise<void> {
   let lastPosted: string | undefined;
 
@@ -334,7 +510,7 @@ async function startSchedule(
     if (!meetupDate || meetupDate === lastPosted) return;
     const channel = await fetchGameNightChannel(client, channelId);
     if (!(await findThread(channel, gameNightThreadName(meetupDate)))) {
-      await postGameNight(channel, meetupDate);
+      await postGameNight(channel, meetupDate, usesBgg);
     }
     lastPosted = meetupDate;
   }
@@ -352,30 +528,37 @@ async function startSchedule(
   await runCheck();
 }
 
-export function registerGameNight(client: Client, gameNights: GameNight[]): void {
+/** Without `bgg`, games are posted as typed, with no details. */
+export function registerGameNight(
+  client: Client,
+  gameNights: GameNight[],
+  bgg: Bgg | undefined,
+): void {
   client.once(Events.ClientReady, (readyClient) => {
     readyClient.application.commands.create(command).catch((error) => {
       console.error('Failed to register /gamenight:', error);
     });
     if (gameNights.length === 0) console.log('GAME_NIGHTS is not set, so none are scheduled');
-    for (const gameNight of gameNights) void startSchedule(readyClient, gameNight);
+    for (const gameNight of gameNights) void startSchedule(readyClient, gameNight, Boolean(bgg));
   });
 
   client.on(Events.InteractionCreate, (interaction) => {
     let handled: Promise<void> | undefined;
     if (interaction.isButton() && interaction.customId.startsWith(`${SUGGEST_ID}:`)) {
-      handled = showSuggestionForm(interaction);
+      handled = showSuggestionForm(interaction, Boolean(bgg));
     } else if (interaction.isButton() && interaction.customId.startsWith(`${TOGGLE_ID}:`)) {
       // Acknowledge right away: Discord only waits 3 seconds.
       handled = interaction.deferUpdate().then(() => inOrder(() => toggleRole(interaction)));
     } else if (interaction.isModalSubmit() && interaction.customId.startsWith(`${SUGGEST_ID}:`)) {
       handled = interaction
         .deferReply({ flags: MessageFlags.Ephemeral })
-        .then(() => inOrder(() => addSuggestion(interaction)));
+        .then(() => addSuggestion(interaction, bgg));
+    } else if (interaction.isStringSelectMenu() && interaction.customId.startsWith(`${PICK_ID}:`)) {
+      handled = interaction.deferUpdate().then(() => pickOtherMatch(interaction, bgg));
     } else if (interaction.isChatInputCommand() && interaction.commandName === command.name) {
       handled = interaction
         .deferReply({ flags: MessageFlags.Ephemeral })
-        .then(() => inOrder(() => runCommand(interaction)));
+        .then(() => inOrder(() => runCommand(interaction, Boolean(bgg))));
     }
     handled?.catch((error) => console.error('Failed to handle game night interaction:', error));
   });

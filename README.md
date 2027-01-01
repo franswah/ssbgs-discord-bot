@@ -12,8 +12,10 @@ default, the bot posts in that night's channel and starts a thread for the eveni
 
 - **Suggest a game** on the post opens a short form. Each game gets a message in
   the thread; suggesting one that's already there adds you to it instead.
-  With a BoardGameGeek link, the title links to the game's page and Discord shows
-  a preview of it.
+  The bot looks the name up on BoardGameGeek and adds the game's year, player count,
+  length, complexity and a link, which Discord shows a preview of. If it found the
+  wrong game, the person who suggested it can pick another match from a menu only
+  they see.
 - **I'd play** and **I can bring it** on each game add or remove your name. When
   the last name comes off, the game is removed.
 - The post shows the five most wanted games and which ones still need a copy.
@@ -29,6 +31,9 @@ within the hour, for post hours of 5pm or later). The time zone and that limit a
 set at the top of `src/features/gameNightSchedule.ts`. There's no
 database: the names are read from the bot's own messages, so restarts lose nothing.
 
+The lookup needs `BGG_API_TOKEN`, from <https://boardgamegeek.com/applications>.
+Without it, or if BoardGameGeek is down, games are posted as typed.
+
 `/gamenight` posts one right away in the current channel, for today or for the next
 `day` you pick. Each channel gets one per date, so the schedule won't post a second.
 Only people with the Manage Events permission can use it, unless you change that in
@@ -40,9 +45,9 @@ Server Settings → Integrations.
    reset and copy the token, and turn on **Message Content Intent** (the bot
    can't log in without it).
 2. Invite it, replacing `APP_ID` with the Application ID:
-   `https://discord.com/oauth2/authorize?client_id=1587723953215111240&scope=bot+applications.commands&permissions=309237730304`
+   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=309237763072`
    (View Channels, Read Message History, Send Messages, Create Public Threads,
-   Send Messages in Threads, Embed Links). If the bot is already in the server,
+   Send Messages in Threads, Embed Links, Attach Files). If the bot is already in the server,
    opening the link again updates its permissions.
 3. In Discord, turn on Developer Mode (Settings → Advanced), then right-click the
    intro channel → **Copy Channel ID**. Do the same for each game night channel.

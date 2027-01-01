@@ -1,4 +1,5 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { createBgg } from './bgg.ts';
 import { config } from './config.ts';
 import { registerGameNight } from './features/gameNight.ts';
 import { registerIntroThreads } from './features/introThreads.ts';
@@ -18,7 +19,11 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.Error, (error) => console.error('Discord client error:', error));
 
 registerIntroThreads(client, config.introChannelId);
-registerGameNight(client, config.gameNights);
+registerGameNight(
+  client,
+  config.gameNights,
+  config.bggToken ? createBgg(config.bggToken) : undefined,
+);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

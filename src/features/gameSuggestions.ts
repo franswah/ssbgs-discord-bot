@@ -8,15 +8,20 @@ export interface Suggestion {
   game: string; // already escaped for markdown
   note: string; // same
   link: string; // BoardGameGeek page, or empty
+  details: string; // player count, length etc. from BoardGameGeek, or empty
   bringing: string[]; // user IDs
   playing: string[]; // user IDs
 }
+
+/** The parts that say which game it is, rather than who wants it. */
+export type GameInfo = Pick<Suggestion, 'game' | 'link' | 'details'>;
 
 export type Role = 'bringing' | 'playing';
 
 // "🎲 **Root**" or "🎲 **[Root](https://...)**". Brackets typed by users are
 // escaped, so only our own links match the second form.
 const GAME = /^🎲 \*\*(?:\[(.*)\]\((\S+)\)|(.*))\*\*$/;
+const DETAILS = /^-# (.*) · from BoardGameGeek$/; // their terms ask for credit by name
 const NOTE = /^> (.*)$/;
 const BRINGING = /^📦 \*\*Bringing it/;
 const PLAYING = /^✋ \*\*Want to play/;
@@ -29,23 +34,32 @@ export function cleanInput(text: string): string {
   return escapeMarkdown(text.replace(/\s+/g, ' ').trim()).replace(/[[\]]/g, '\\$&');
 }
 
-const BGG_GAME =
-  /^(?:https?:\/\/)?(?:www\.)?boardgamegeek\.com\/(boardgame(?:expansion)?\/\d+(?:\/[a-z0-9-]+)?)(?:[/?#]\S*)?$/i;
-
-/** Tidies a link to a game on BoardGameGeek. Undefined if it's anything else. */
-export function parseBggLink(text: string): string | undefined {
-  const path = BGG_GAME.exec(text.trim())?.[1];
-  return path && `https://boardgamegeek.com/${path}`;
+function bggId(link: string): string | undefined {
+  return /\/(\d+)/.exec(link)?.[1];
 }
 
-export function formatSuggestion({ game, note, link, bringing, playing }: Suggestion): string {
+/** Goes by the BoardGameGeek page if both have one, since different games can share a name. */
+export function isSameGame(a: GameInfo, b: GameInfo): boolean {
+  const [idA, idB] = [bggId(a.link), bggId(b.link)];
+  return idA && idB ? idA === idB : a.game.toLowerCase() === b.game.toLowerCase();
+}
+
+/** "3/4" if we know the most it plays, from details like "2–4 players", otherwise "3". */
+function playerCount({ details, playing }: Suggestion): string {
+  const max = /(\d+) players?\b/.exec(details)?.[1];
+  return max ? `${playing.length}/${max}` : `${playing.length}`;
+}
+
+export function formatSuggestion(suggestion: Suggestion): string {
+  const { game, note, link, details, bringing, playing } = suggestion;
   const mentions = (ids: string[]) => ids.map((id) => `<@${id}>`).join(', ') || 'nobody yet';
   return [
     // Discord shows a preview of the link, with the box art, under the message.
     `🎲 **${link ? `[${game}](${link})` : game}**`,
+    ...(details ? [`-# ${details} · from BoardGameGeek`] : []),
     ...(note ? [`> ${note}`] : []),
     `📦 **Bringing it:** ${mentions(bringing)}`,
-    `✋ **Want to play (${playing.length}):** ${mentions(playing)}`,
+    `✋ **Want to play (${playerCount(suggestion)}):** ${mentions(playing)}`,
   ].join('\n');
 }
 
@@ -56,11 +70,13 @@ export function parseSuggestion(content: string): Suggestion | undefined {
   const [, linkedGame, link = '', plainGame = ''] = title;
   const ids = (label: RegExp) =>
     [...(rest.find((line) => label.test(line)) ?? '').matchAll(/<@(\d+)>/g)].map((m) => m[1]!);
-  const note = rest.map((line) => NOTE.exec(line)?.[1]).find((text) => text !== undefined);
+  const text = (pattern: RegExp) =>
+    rest.map((line) => pattern.exec(line)?.[1]).find((match) => match !== undefined) ?? '';
   return {
     game: linkedGame ?? plainGame,
-    note: note ?? '',
+    note: text(NOTE),
     link,
+    details: text(DETAILS),
     bringing: ids(BRINGING),
     playing: ids(PLAYING),
   };
@@ -74,17 +90,17 @@ export function toggle(suggestion: Suggestion, role: Role, userId: string): Sugg
   };
 }
 
-/** Adds someone who suggested a game that's already on the list, and their link if it had none. */
+/** Adds someone who suggested a game that's already on the list, and any details it was missing. */
 export function join(
   suggestion: Suggestion,
   userId: string,
   bringing: boolean,
-  link: string,
+  { game, link, details }: GameInfo,
 ): Suggestion {
   const add = (ids: string[]) => [...new Set([...ids, userId])];
   return {
     ...suggestion,
-    link: suggestion.link || link,
+    ...(details || !suggestion.link ? { game, link, details } : {}),
     playing: add(suggestion.playing),
     bringing: bringing ? add(suggestion.bringing) : suggestion.bringing,
   };
@@ -98,9 +114,10 @@ export function withTopPicks(
   const intro = post.split(TOP_PICKS)[0] ?? '';
   if (suggestions.length === 0) return intro;
   const ranked = suggestions.toSorted((a, b) => b.playing.length - a.playing.length);
-  const lines = ranked.slice(0, TOP_PICKS_SHOWN).map(({ game, playing, bringing, url }, index) => {
+  const lines = ranked.slice(0, TOP_PICKS_SHOWN).map((suggestion, index) => {
+    const { game, bringing, url } = suggestion;
     const needsCopy = bringing.length === 0 ? ' · needs a copy' : '';
-    return `${index + 1}. **${game}** · [${playing.length} want to play](${url})${needsCopy}`;
+    return `${index + 1}. **${game}** · [${playerCount(suggestion)} want to play](${url})${needsCopy}`;
   });
   const more = ranked.length - lines.length;
   if (more > 0) lines.push(`...and ${more} more in the thread`);

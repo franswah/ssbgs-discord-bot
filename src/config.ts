@@ -11,6 +11,8 @@ function required(name: string): string {
 export const config = {
   token: required('DISCORD_TOKEN'),
   introChannelId: required('INTRO_CHANNEL_ID'),
+  // Optional: without it, suggested games aren't looked up on BoardGameGeek.
+  bggToken: process.env.BGG_API_TOKEN?.trim() ?? '',
   // Optional: without it, game nights are only posted by /gamenight.
   gameNights: parseGameNights(process.env.GAME_NIGHTS ?? ''),
 };
