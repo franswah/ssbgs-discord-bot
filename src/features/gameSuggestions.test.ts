@@ -16,7 +16,7 @@ const root: Suggestion = { game: 'Root', note: '', link: '', details: '', bringi
 test('formats a suggestion', () => {
   assert.equal(
     formatSuggestion({ game: 'Root', note: 'Can teach', link: '', details: '2–4 players', bringing: ['1'], playing: ['1', '2'] }),
-    '🎲 **Root**\n-# 2–4 players · from BoardGameGeek\n> Can teach\n📦 **Bringing it:** <@1>\n✋ **Want to play (2/4):** <@1>, <@2>',
+    '🎲 **Root**\n-# 2–4 players\n> Can teach\n📦 **Bringing it:** <@1>\n✋ **Want to play (2/4):** <@1>, <@2>',
   );
 });
 
@@ -43,6 +43,11 @@ test('reads back exactly what it wrote', () => {
   for (const suggestion of suggestions) {
     assert.deepEqual(parseSuggestion(formatSuggestion(suggestion)), suggestion);
   }
+});
+
+test('reads details from older messages that credited BoardGameGeek', () => {
+  const old = '🎲 **Root**\n-# 2018 · 2–4 players · from BoardGameGeek\n✋ **Want to play (1/4):** <@1>';
+  assert.equal(parseSuggestion(old)?.details, '2018 · 2–4 players');
 });
 
 test('ignores other messages', () => {

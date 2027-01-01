@@ -21,7 +21,7 @@ export type Role = 'bringing' | 'playing';
 // "🎲 **Root**" or "🎲 **[Root](https://...)**". Brackets typed by users are
 // escaped, so only our own links match the second form.
 const GAME = /^🎲 \*\*(?:\[(.*)\]\((\S+)\)|(.*))\*\*$/;
-const DETAILS = /^-# (.*) · from BoardGameGeek$/; // their terms ask for credit by name
+const DETAILS = /^-# (.*?)(?: · from BoardGameGeek)?$/; // older messages end with the credit
 const NOTE = /^> (.*)$/;
 const BRINGING = /^📦 \*\*Bringing it/;
 const PLAYING = /^✋ \*\*Want to play/;
@@ -56,7 +56,7 @@ export function formatSuggestion(suggestion: Suggestion): string {
   return [
     // Discord shows a preview of the link, with the box art, under the message.
     `🎲 **${link ? `[${game}](${link})` : game}**`,
-    ...(details ? [`-# ${details} · from BoardGameGeek`] : []),
+    ...(details ? [`-# ${details}`] : []),
     ...(note ? [`> ${note}`] : []),
     `📦 **Bringing it:** ${mentions(bringing)}`,
     `✋ **Want to play (${playerCount(suggestion)}):** ${mentions(playing)}`,
