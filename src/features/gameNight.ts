@@ -60,8 +60,8 @@ const BGG_INFO =
 const BGG_LOGO = fileURLToPath(new URL('../assets/powered_by_bgg.jpg', import.meta.url));
 
 const command = new SlashCommandBuilder()
-  .setName('gamenight')
-  .setDescription('Post a game night in this channel for people to suggest games')
+  .setName('meetup')
+  .setDescription('Post a game meetup in this channel for people to suggest games')
   // Admins can open this up to others in Server Settings -> Integrations.
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageEvents)
   .setContexts(InteractionContextType.Guild)
@@ -192,7 +192,7 @@ async function showSuggestionForm(
   const meetupDate = interaction.customId.split(':')[1] ?? '';
   if (meetupDate < localTime(new Date()).date) {
     await interaction.reply({
-      content: 'That game night is over. Look for the next one!',
+      content: 'That meetup is over. Look for the next one!',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -535,8 +535,9 @@ export function registerGameNight(
   bgg: Bgg | undefined,
 ): void {
   client.once(Events.ClientReady, (readyClient) => {
-    readyClient.application.commands.create(command).catch((error) => {
-      console.error('Failed to register /gamenight:', error);
+    // Replaces the whole list, which also removes commands that were renamed.
+    readyClient.application.commands.set([command]).catch((error) => {
+      console.error('Failed to register /meetup:', error);
     });
     if (gameNights.length === 0) console.log('GAME_NIGHTS is not set, so none are scheduled');
     for (const gameNight of gameNights) void startSchedule(readyClient, gameNight, Boolean(bgg));

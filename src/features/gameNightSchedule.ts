@@ -96,5 +96,5 @@ export function gameNightThreadName(meetupDate: string): string {
     month: 'long',
     day: 'numeric',
   });
-  return `Game night: ${formatted}`;
+  return `Game meetup: ${formatted}`;
 }

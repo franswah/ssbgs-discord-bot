@@ -7,8 +7,8 @@ Discord bot for the board game community server.
 `Name: Connor (he/him)` (pronouns are dropped), or their Discord display name if
 there isn't one. Replies and bot messages are ignored.
 
-**Game nights:** for each game night in `GAME_NIGHTS`, at 11am Pacific that day by
-default, the bot posts in that night's channel and starts a thread for the evening's meetup.
+**Game meetups:** for each meetup in `GAME_NIGHTS`, at 11am Pacific that day by
+default, the bot posts in that meetup's channel and starts a thread for it.
 
 - **Suggest a game** on the post opens a short form. Each game gets a message in
   the thread; suggesting one that's already there adds you to it instead.
@@ -34,7 +34,7 @@ database: the names are read from the bot's own messages, so restarts lose nothi
 The lookup needs `BGG_API_TOKEN`, from <https://boardgamegeek.com/applications>.
 Without it, or if BoardGameGeek is down, games are posted as typed.
 
-`/gamenight` posts one right away in the current channel, for today or for the next
+`/meetup` posts one right away in the current channel, for today or for the next
 `day` you pick. Each channel gets one per date, so the schedule won't post a second.
 Only people with the Manage Events permission can use it, unless you change that in
 Server Settings → Integrations.
@@ -50,7 +50,7 @@ Server Settings → Integrations.
    Send Messages in Threads, Embed Links, Attach Files). If the bot is already in the server,
    opening the link again updates its permissions.
 3. In Discord, turn on Developer Mode (Settings → Advanced), then right-click the
-   intro channel → **Copy Channel ID**. Do the same for each game night channel.
+   intro channel → **Copy Channel ID**. Do the same for each meetup channel.
 
 ## Run locally
 

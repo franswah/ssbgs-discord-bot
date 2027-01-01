@@ -95,5 +95,5 @@ test('reads the GAME_NIGHTS setting', () => {
 });
 
 test('names the thread after the meetup date', () => {
-  assert.equal(gameNightThreadName('2027-01-07'), 'Game night: Thursday, January 7');
+  assert.equal(gameNightThreadName('2027-01-07'), 'Game meetup: Thursday, January 7');
 });

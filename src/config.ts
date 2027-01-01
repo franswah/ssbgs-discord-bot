@@ -13,6 +13,6 @@ export const config = {
   introChannelId: required('INTRO_CHANNEL_ID'),
   // Optional: without it, suggested games aren't looked up on BoardGameGeek.
   bggToken: process.env.BGG_API_TOKEN?.trim() ?? '',
-  // Optional: without it, game nights are only posted by /gamenight.
+  // Optional: without it, game nights are only posted by /meetup.
   gameNights: parseGameNights(process.env.GAME_NIGHTS ?? ''),
 };
