@@ -204,6 +204,10 @@ async function showSuggestionForm(interaction: ButtonInteraction): Promise<void>
   );
 }
 
+/**
+ * Only use this with names in it to edit a message, since edits don't notify
+ * anyone. Sending it would ping everyone named.
+ */
 function suggestionMessage(suggestion: Suggestion) {
   return {
     content: formatSuggestion(suggestion),
@@ -221,7 +225,12 @@ function suggestionMessage(suggestion: Suggestion) {
           .setStyle(ButtonStyle.Secondary),
       ),
     ],
-    allowedMentions: { parse: [] }, // show names without pinging anyone
+    // Discord only includes the details of users allowed here. Without them, apps
+    // that haven't already loaded someone show "unknown user" instead of a name.
+    allowedMentions: {
+      parse: [],
+      users: [...new Set([...suggestion.bringing, ...suggestion.playing])],
+    },
   };
 }
 
@@ -287,15 +296,10 @@ async function addSuggestion(interaction: ModalSubmitInteraction): Promise<void>
         `Already on the list, so I added you to it: ${message.url}${linkProblem}`,
       );
     } else {
-      const message = await thread.send(
-        suggestionMessage({
-          game,
-          note,
-          link,
-          bringing: bringing ? [userId] : [],
-          playing: [userId],
-        }),
-      );
+      // Post it without names, then edit them in, so nobody gets pinged.
+      const suggestion: Suggestion = { game, note, link, bringing: [], playing: [] };
+      const message = await thread.send(suggestionMessage(suggestion));
+      await message.edit(suggestionMessage(join(suggestion, userId, bringing, link)));
       await interaction.editReply(`Added: ${message.url}${linkProblem}`);
     }
   } catch (error) {
